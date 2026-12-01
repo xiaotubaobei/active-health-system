@@ -28,8 +28,7 @@ def main() -> int:
         print(f"   OK  {n} 帧 COCO-17 · {data.get('estimator', {}).get('name')}")
     except Exception as e:
         print(f"FAIL runner: {e}")
-        print("  尝试: pip install -r ai_services/pose/requirements.txt")
-        print("  OpenCV 须 <5；Windows 默认 opencv DNN，可设 RTMPOSE_BACKEND=onnxruntime")
+        print("  先运行 scripts/setup_pose_gpu.ps1，再使用 ai_services/pose/.venv/Scripts/python.exe 运行本脚本")
         return 1
 
     print("2) GET http://127.0.0.1:8101/estimator …")

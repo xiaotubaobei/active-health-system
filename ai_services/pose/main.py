@@ -50,15 +50,21 @@ def infer_video(body: VideoPoseIn):
 @app.get("/estimator")
 def estimator_info():
     if __package__:
-        from .rtmpose_runner import RTM_BACKEND, RTM_MODE, estimator_name
+        from .rtmpose_runner import RTM_BACKEND, RTM_MODE, estimator_name, runtime_info
     else:
-        from rtmpose_runner import RTM_BACKEND, RTM_MODE, estimator_name
+        from rtmpose_runner import RTM_BACKEND, RTM_MODE, estimator_name, runtime_info
+
+    try:
+        runtime = runtime_info()
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
 
     return {
         "estimator": estimator_name(),
         "rtm_mode": RTM_MODE,
         "backend": RTM_BACKEND,
         "format": "coco17",
+        **runtime,
     }
 
 

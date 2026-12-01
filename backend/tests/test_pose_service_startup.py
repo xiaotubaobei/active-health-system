@@ -20,6 +20,7 @@ runner = types.ModuleType('runner')
 runner.RTM_BACKEND = 'test'
 runner.RTM_MODE = 'test'
 runner.estimator_name = lambda: 'test-estimator'
+runner.runtime_info = lambda: {'device': 'test', 'providers': {}}
 runner.process_video = lambda path, sample_hz: {'mode': 'test', 'coco17_frames': []}
 if package_launch:
     sys.modules['pose.rtmpose_runner'] = runner

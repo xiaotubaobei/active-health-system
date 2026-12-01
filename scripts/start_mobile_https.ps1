@@ -11,6 +11,7 @@ $PoseRoot = Join-Path $ProjectRoot "ai_services\pose"
 $DeployRoot = Join-Path $ProjectRoot "deploy"
 $ToolsRoot = Join-Path $WorkspaceRoot "mobile-tools"
 $Python = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+$PosePython = Join-Path $PoseRoot ".venv\Scripts\python.exe"
 $Caddy = Join-Path $ToolsRoot "caddy.exe"
 $Cloudflared = Join-Path $ToolsRoot "cloudflared.exe"
 $Caddyfile = Join-Path $DeployRoot "Caddyfile.mobile"
@@ -34,7 +35,7 @@ function Test-HttpReady {
     param([string]$Url, [int]$TimeoutSeconds = 3)
     try {
         $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec $TimeoutSeconds
-        return $response.StatusCode -ge 200 -and $response.StatusCode -lt 500
+        return $response.StatusCode -ge 200 -and $response.StatusCode -lt 400
     }
     catch {
         return $false
@@ -111,7 +112,7 @@ function Stop-TrackedProcess {
         $port = if ($Item.name -eq 'RTMPose') { 8101 } else { 8000 }
         $children = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($Item.id)" -ErrorAction SilentlyContinue
         foreach ($child in $children) {
-            if ($child.Name -eq 'python.exe' -and $child.CommandLine -like "*$Python*" -and
+            if ($child.Name -eq 'python.exe' -and ($child.CommandLine -like "*$Python*" -or $child.CommandLine -like "*$PosePython*") -and
                 $child.CommandLine -match "--port\s+$port(?:\s|$)") {
                 Stop-Process -Id $child.ProcessId -Force -ErrorAction SilentlyContinue
             }
@@ -189,6 +190,7 @@ Remove-Item -LiteralPath $StateFile, $UrlFile -Force -ErrorAction SilentlyContin
 New-Item -ItemType Directory -Force -Path $RunLogDir | Out-Null
 
 Assert-File -Path $Python -Hint "请先创建项目虚拟环境并安装依赖。"
+Assert-File -Path $PosePython -Hint "请先运行 scripts/setup_pose_gpu.ps1 安装 GPU 推理环境。"
 Assert-File -Path $Caddy -Hint "请将 caddy.exe 放入 $ToolsRoot。"
 Assert-File -Path $Cloudflared -Hint "请将 cloudflared.exe 放入 $ToolsRoot。"
 Assert-File -Path $Caddyfile -Hint "部署配置不完整。"
@@ -220,8 +222,8 @@ try {
     Write-Host "[2/5] 启动 RTMPose..."
     $env:RTMPOSE_BACKEND = "onnxruntime"
     $env:RTMPOSE_MODE = "balanced"
-    $env:RTMPOSE_DEVICE = "cpu"
-    Start-TrackedProcess -Name "RTMPose" -FilePath $Python `
+    $env:RTMPOSE_DEVICE = "cuda"
+    Start-TrackedProcess -Name "RTMPose" -FilePath $PosePython `
         -ArgumentList @("-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8101") `
         -WorkingDirectory $PoseRoot -LogPrefix "pose" | Out-Null
     Wait-HttpReady -Name "RTMPose" -Url "http://127.0.0.1:8101/estimator" -TimeoutSeconds 120

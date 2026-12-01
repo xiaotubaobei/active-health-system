@@ -10,7 +10,7 @@ Write-Host "  API:  http://127.0.0.1:8000/docs"
 
 Start-Process powershell -ArgumentList @(
     "-NoExit", "-Command",
-    "cd '$Root'; pip install -r ai_services\pose\requirements.txt -q; python scripts\run_ai_stubs.py"
+    "cd '$Root'; python scripts\run_ai_stubs.py"
 )
 Start-Sleep -Seconds 3
 Start-Process powershell -ArgumentList @(

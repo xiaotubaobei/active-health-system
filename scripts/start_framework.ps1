@@ -11,8 +11,9 @@ if (-not (Test-Path "$Root\data\demo_videos\manifest.json")) {
 
 Write-Host "Installing backend deps..."
 pip install -r backend\requirements.txt -q
-Write-Host "Installing AI pose (RTMPose/rtmlib) deps..."
-pip install -r ai_services\pose\requirements.txt -q
+if (-not (Test-Path "$Root\ai_services\pose\.venv\Scripts\python.exe")) {
+  & "$PSScriptRoot\setup_pose_gpu.ps1"
+}
 
 Write-Host "Starting AI stubs..."
 Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoExit", "-Command", "cd '$Root'; python scripts\run_ai_stubs.py"

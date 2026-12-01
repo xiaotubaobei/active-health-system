@@ -10,6 +10,7 @@ $Pose = Join-Path $Root "ai_services\pose"
 $Runtime = Join-Path $Root "runtime_logs"
 $PidDir = Join-Path $Runtime "web_pids"
 $VenvPython = Join-Path $Root ".venv\Scripts\python.exe"
+$PosePython = Join-Path $Pose ".venv\Scripts\python.exe"
 
 New-Item -ItemType Directory -Force -Path $Runtime, $PidDir | Out-Null
 
@@ -17,7 +18,7 @@ function Test-HttpReady {
     param([string]$Url)
     try {
         $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 2
-        return $response.StatusCode -ge 200 -and $response.StatusCode -lt 500
+        return $response.StatusCode -ge 200 -and $response.StatusCode -lt 400
     }
     catch {
         return $false
@@ -138,14 +139,10 @@ else {
 
 $env:ENABLE_DEMO_ACCOUNTS = "true"
 $env:RTMPOSE_BACKEND = "onnxruntime"
+$env:RTMPOSE_DEVICE = "cuda"
 
-& $VenvPython -c "import cv2, onnxruntime, rtmlib" 2>$null
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "[3/5] 首次运行：安装姿态解析依赖（可能需要几分钟）..."
-    & $VenvPython -m pip install -r (Join-Path $Pose "requirements.txt")
-    if ($LASTEXITCODE -ne 0) {
-        throw "姿态解析依赖安装失败。"
-    }
+if (-not (Test-Path $PosePython)) {
+    & "$PSScriptRoot\setup_pose_gpu.ps1"
 }
 
 if (Test-HttpReady "http://127.0.0.1:8101/estimator") {
@@ -153,7 +150,7 @@ if (Test-HttpReady "http://127.0.0.1:8101/estimator") {
 }
 else {
     Write-Host "[3/5] 启动 RTMPose..."
-    Start-Process -FilePath $VenvPython `
+    Start-Process -FilePath $PosePython `
         -ArgumentList @("-u", "main.py") `
         -WorkingDirectory $Pose `
         -RedirectStandardOutput (Join-Path $Runtime "pose.out.log") `

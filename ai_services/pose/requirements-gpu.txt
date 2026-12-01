@@ -1,0 +1,8 @@
+# Install rtmlib separately with --no-deps: its CPU onnxruntime dependency
+# shares module files with onnxruntime-gpu. See scripts/setup_pose_gpu.ps1.
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+numpy>=1.26,<3
+opencv-contrib-python==4.11.0.86
+tqdm
+onnxruntime-gpu[cuda,cudnn]==1.21.1

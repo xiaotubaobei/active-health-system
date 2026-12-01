@@ -22,6 +22,13 @@
 
 ## 快速启动（Windows）
 
+电脑端视频分析默认使用 NVIDIA GPU，不自动回退 CPU。首次运行先执行
+`powershell -ExecutionPolicy Bypass -File .\scripts\setup_pose_gpu.ps1`，
+在姿态服务独立环境中安装 CUDA/cuDNN 和 ONNX Runtime GPU。
+随后可用 `scripts/start_web.ps1` 启动网页，或 `scripts/start_rtmpose.ps1` 单独启动姿态服务。
+检查 `http://127.0.0.1:8101/estimator`：`device` 应为 `cuda`，检测与姿态的 providers 首项均应为 `CUDAExecutionProvider`。
+浏览器实时摄像头仍使用 MediaPipe，上传/演示视频由服务端 RTMPose 分析。详见 [GPU 推理说明](docs/rtmpose_server_plan.md)。
+
 ```powershell
 cd C:\Users\DELL\Desktop\liudawei\active-health-system
 powershell -ExecutionPolicy Bypass -File .\scripts\start_framework.ps1
