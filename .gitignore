@@ -61,3 +61,7 @@ htmlcov/
 # PDF extract junk / local notes (optional keep docs)
 _pdf_figs/
 _pdf_extract.txt
+
+# Portable server runtime and model weights
+/.runtime/
+/models/

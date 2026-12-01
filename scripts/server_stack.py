@@ -32,7 +32,7 @@ def run():
            "AI_PARSING_URL": "", "AI_VISUAL_ENCODER_URL": "",
            "ALLOWED_ORIGINS": "http://127.0.0.1:18173,http://localhost:18173",
            "RTMPOSE_DEVICE": "cuda", "RTMPOSE_MODE": "performance", "RTMPOSE_BACKEND": "onnxruntime",
-           "VIDEO_COT_BACKEND": "qwen", "QWEN_MODEL_PATH": os.getenv("QWEN_MODEL_PATH", "/mnt/sda/SHARE/liudawei/ckpts/Qwen/Qwen3.5-9B"),
+           "VIDEO_COT_BACKEND": "qwen", "QWEN_MODEL_PATH": os.getenv("QWEN_MODEL_PATH", str(ROOT / "models/Qwen3.5-9B")),
            "PYTHONUNBUFFERED": "1"}
     children = []
     def stop(*_):
@@ -42,9 +42,9 @@ def run():
     try:
         for name, python, app, port, extra in [
             ("pose", ".venv-pose-gpu/bin/python", "ai_services.pose.main:app", 18171,
-             {"CUDA_VISIBLE_DEVICES": os.getenv("POSE_GPU", "3")}),
+             {"CUDA_VISIBLE_DEVICES": os.getenv("POSE_GPU", "7")}),
             ("qwen", ".venv-model/bin/python", "ai_services.video_cot.main:app", 18177,
-             {"CUDA_VISIBLE_DEVICES": os.getenv("QWEN_GPU", "2")}),
+             {"CUDA_VISIBLE_DEVICES": os.getenv("QWEN_GPU", "7")}),
             ("web", ".venv/bin/python", "deploy.server_app:app", 18173, {}),
         ]:
             with (RUN / f"{name}.log").open("ab") as log:
