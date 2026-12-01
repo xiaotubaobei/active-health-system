@@ -1073,8 +1073,8 @@ async function runVideoProcess() {
 
     const detail = e?.response?.data?.detail || e?.message || "视频解析失败";
     err.value =
-      typeof detail === "string" && /姿态服务|8101|ECONNREFUSED|unavailable/i.test(detail)
-        ? `${detail}（请确认已启动：cd ai_services/pose && python main.py）`
+      typeof detail === "string" && /ECONNREFUSED|ConnectError|连接失败|connection refused/i.test(detail)
+        ? `${detail}（姿态分析服务暂时无法连接，请联系维护人员检查服务。）`
         : detail;
 
   } finally {

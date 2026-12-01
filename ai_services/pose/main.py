@@ -31,7 +31,10 @@ def infer(body: PoseInferIn):
 
 @app.post("/infer/video")
 def infer_video(body: VideoPoseIn):
-    from rtmpose_runner import process_video
+    if __package__:
+        from .rtmpose_runner import process_video
+    else:
+        from rtmpose_runner import process_video
 
     p = Path(body.video_path)
     if not p.is_file():
@@ -46,7 +49,10 @@ def infer_video(body: VideoPoseIn):
 
 @app.get("/estimator")
 def estimator_info():
-    from rtmpose_runner import RTM_BACKEND, RTM_MODE, estimator_name
+    if __package__:
+        from .rtmpose_runner import RTM_BACKEND, RTM_MODE, estimator_name
+    else:
+        from rtmpose_runner import RTM_BACKEND, RTM_MODE, estimator_name
 
     return {
         "estimator": estimator_name(),
