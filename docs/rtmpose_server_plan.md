@@ -54,5 +54,9 @@ ai_services/pose/.venv/Scripts/python.exe scripts/benchmark_pose_gpu.py data/dem
 
 ## 模式说明
 
-`RTMPOSE_MODE`：`lightweight` | `balanced`（默认）| `performance`  
-分别对应 RTMPose-S / M / X。更换档位后需重启服务；模型更大不能直接证明运动建议更准确。
+`RTMPOSE_MODE`：`lightweight` | `balanced` | `performance`（默认）
+分别对应 RTMPose-S / M / X。默认使用 **RTMPose-X（384×288）+ YOLOX-M**，保留原人体检测器，仅升级姿态网络；不是 rtmlib 原生 performance 档的 YOLOX-X 组合。`/estimator` 和视频结果会返回 `pose_model`、`detector_model`，可核对实际选择。更换档位后需重启服务；模型更大不能直接证明运动建议更准确。
+
+2026-12-01 升级前对照：同一开合跳视频的三个采样帧，每帧预热后测三次，RTMPose-M 平均 42.89ms，RTMPose-X 平均 47.90ms（均使用 YOLOX-M、CUDA）。这只是小样本运行验证，没有人工标注精度结论。上文约 47ms、2.2/2.7 秒及 148 项测试记录对应升级前的 M 版本。
+
+升级后验证：实际 X + YOLOX-M 的两个模型均记录到 CUDA 计算节点；经网页代理和认证接口分析同一 16 秒视频，3Hz 返回 48 帧，每帧保持 51 个 COCO-17 坐标/可见性数值，约 4.2 秒。完整后端测试中 146 项通过，修正后端环境缺少姿态依赖时的模拟测试隔离后，相关 5 项重新运行全部通过（覆盖原先失败的 3 项）。这些检查不代表真实动作评分精度验收。

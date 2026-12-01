@@ -22,7 +22,7 @@
 
 ## 快速启动（Windows）
 
-电脑端视频分析默认使用 NVIDIA GPU，不自动回退 CPU。首次运行先执行
+电脑端视频分析默认使用 RTMPose-X + YOLOX-M，运行在 NVIDIA GPU，不自动回退 CPU。首次运行先执行
 `powershell -ExecutionPolicy Bypass -File .\scripts\setup_pose_gpu.ps1`，
 在姿态服务独立环境中安装 CUDA/cuDNN 和 ONNX Runtime GPU。
 随后可用 `scripts/start_web.ps1` 启动网页，或 `scripts/start_rtmpose.ps1` 单独启动姿态服务。

@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 
 # lightweight | balanced | performance → RTMPose-S / M / X
-RTM_MODE = os.getenv("RTMPOSE_MODE", "balanced").lower()
+RTM_MODE = os.getenv("RTMPOSE_MODE", "performance").lower()
 RTM_DEVICE = os.getenv("RTMPOSE_DEVICE", "cuda").lower()
 
 
@@ -60,12 +60,18 @@ def _load_body():
             raise RuntimeError(
                 "GPU 推理环境不可用，请运行 scripts/setup_pose_gpu.ps1 后重启姿态服务；不会改用 CPU。"
             ) from exc
-    mode = RTM_MODE if RTM_MODE in ("lightweight", "balanced", "performance") else "balanced"
+    mode = RTM_MODE if RTM_MODE in ("lightweight", "balanced", "performance") else "performance"
     backend = _default_backend()
     try:
         from rtmlib import Body
 
-        body = Body(mode=mode, backend=backend, device=RTM_DEVICE)
+        # Upgrade the pose network without also replacing YOLOX-M with YOLOX-X.
+        # This is the detector/pose pair validated on the desktop GPU.
+        options = {}
+        if mode == "performance":
+            options = {"det": Body.MODE["balanced"]["det"],
+                       "det_input_size": Body.MODE["balanced"]["det_input_size"]}
+        body = Body(mode=mode, backend=backend, device=RTM_DEVICE, **options)
         if RTM_DEVICE.startswith("cuda"):
             for model in (body.det_model, body.pose_model):
                 if model.session.get_providers()[0] != "CUDAExecutionProvider":
@@ -97,11 +103,15 @@ def runtime_info() -> dict:
             "detector": body.det_model.session.get_providers(),
             "pose": body.pose_model.session.get_providers(),
         }
-    return {"device": RTM_DEVICE, "providers": providers}
+    mode = RTM_MODE if RTM_MODE in ("lightweight", "balanced", "performance") else "performance"
+    return {"device": RTM_DEVICE, "providers": providers,
+            "pose_model": {"lightweight": "RTMPose-S", "balanced": "RTMPose-M",
+                           "performance": "RTMPose-X"}[mode],
+            "detector_model": "YOLOX-Tiny" if mode == "lightweight" else "YOLOX-M"}
 
 
 def estimator_name() -> str:
-    mode = RTM_MODE if RTM_MODE in ("lightweight", "balanced", "performance") else "balanced"
+    mode = RTM_MODE if RTM_MODE in ("lightweight", "balanced", "performance") else "performance"
     return f"rtmpose_{mode}"
 
 

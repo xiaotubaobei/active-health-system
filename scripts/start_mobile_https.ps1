@@ -221,7 +221,7 @@ try {
 
     Write-Host "[2/5] 启动 RTMPose..."
     $env:RTMPOSE_BACKEND = "onnxruntime"
-    $env:RTMPOSE_MODE = "balanced"
+    $env:RTMPOSE_MODE = "performance"
     $env:RTMPOSE_DEVICE = "cuda"
     Start-TrackedProcess -Name "RTMPose" -FilePath $PosePython `
         -ArgumentList @("-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8101") `

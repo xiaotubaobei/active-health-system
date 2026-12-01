@@ -140,6 +140,7 @@ else {
 $env:ENABLE_DEMO_ACCOUNTS = "true"
 $env:RTMPOSE_BACKEND = "onnxruntime"
 $env:RTMPOSE_DEVICE = "cuda"
+if (-not $env:RTMPOSE_MODE) { $env:RTMPOSE_MODE = "performance" }
 
 if (-not (Test-Path $PosePython)) {
     & "$PSScriptRoot\setup_pose_gpu.ps1"
