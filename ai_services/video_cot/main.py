@@ -1,36 +1,41 @@
-import sys
-from pathlib import Path
+"""Real Qwen video assessment. No fabricated fallback assessments."""
+from contextlib import asynccontextmanager
+import asyncio
+import logging
+import os
+from fastapi import FastAPI, HTTPException
+from .assessment import AssessmentInput, evaluate, load_model
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from _stub import make_app, VideoCotIn
+logger = logging.getLogger(__name__)
+_lock = asyncio.Lock()
 
-app = make_app("video_cot")
+
+@asynccontextmanager
+async def lifespan(app):
+    if os.getenv("VIDEO_COT_BACKEND", "disabled") == "qwen":
+        await asyncio.to_thread(load_model)
+    yield
+
+
+app = FastAPI(title="Video assessment", lifespan=lifespan)
+
+
+@app.get("/health")
+def health():
+    return {"service": "video_cot", "backend": os.getenv("VIDEO_COT_BACKEND", "disabled"),
+            "model": os.getenv("QWEN_MODEL_PATH", ""), "status": "ok"}
 
 
 @app.post("/evaluate")
-def evaluate(body: VideoCotIn):
-    name = body.exercise_name or "动作"
-    steps = [
-        f"1) 划分阶段：准备 → 离心 → 向心 → 还原（针对{name}）",
-        "2) 对照标准：膝踝对齐基本合格，躯干前倾略大",
-        "3) 安全风险：轻度膝内扣风险，建议关注落地/下蹲轨迹",
-        "4) 完成度评分：78/100",
-        "5) 处方建议：下周同动作组数维持，增加2组矫正激活",
-    ]
-    return {
-        "steps": steps,
-        "score": 78.0,
-        "errors": ["knee_valgus_mild", "trunk_lean"],
-        "advice": "保持脊柱中立；下蹲时膝盖朝向脚尖；可加入臀中肌激活。",
-        "raw_cot": "\n".join(steps),
-        "pose_summary_used": bool(body.pose_summary),
-        "parsing_summary_used": bool(body.parsing_summary),
-        "mode": "mock",
-        "note": "框架桩；后续替换为 Video-R2 权重推理",
-    }
-
-
-if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=8107)
+async def assess(body: AssessmentInput):
+    if os.getenv("VIDEO_COT_BACKEND", "disabled") != "qwen":
+        raise HTTPException(503, "真实视频评估尚未配置")
+    async with _lock:
+        try:
+            return await asyncio.to_thread(evaluate, body)
+        except (ValueError, FileNotFoundError) as exc:
+            logger.warning("Assessment evidence/output validation failed: %s", exc)
+            raise HTTPException(422, str(exc)) from exc
+        except Exception as exc:
+            logger.exception("Qwen assessment failed")
+            raise HTTPException(503, "模型评估失败，请稍后重试；本次未生成评分") from exc

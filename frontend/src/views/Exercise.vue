@@ -1344,7 +1344,7 @@ async function finish() {
 
       ...submission, expected_revision: session.value.draft_revision || 0,
 
-    });
+    }, { timeout: 300000 });
 
     localStorage.setItem("ah_last_session", String(data.session.id));
 

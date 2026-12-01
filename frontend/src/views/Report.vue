@@ -78,6 +78,11 @@
         <h3 id="assessment-heading">本次评估</h3>
         <span class="tag" :class="{ gray: !hasModelScore }">{{ assessmentLabel }}</span>
         <p>{{ assessmentMessage }}</p>
+        <p v-if="cot.model" class="muted">分析模型：{{ cot.model }}。{{ cot.note || '' }}</p>
+        <p v-if="cot.summary">{{ cot.summary }}</p>
+        <ul v-if="cot.limitations?.length" class="muted">
+          <li v-for="(limit, i) in cot.limitations" :key="i">{{ limit }}</li>
+        </ul>
         <div class="result-grid">
           <div v-if="hasModelScore" class="stat">
             <span>模型评估分</span><b>{{ analysis.score }} 分</b>
@@ -108,6 +113,10 @@
           <p v-if="modelAdvice" class="advice-text">{{ modelAdvice }}</p>
           <p v-else class="muted">本次未返回模型建议。</p>
         </template>
+        <template v-else-if="insufficientEvidence">
+          <h4>补拍建议</h4>
+          <p class="advice-text">{{ modelAdvice || '请确保全身入画，重新拍摄完整动作。' }}</p>
+        </template>
         <p v-else class="muted">本次没有有效模型评估，暂不提供个性化动作问题或建议。可以查看训练计划，再从训练历史回看记录。</p>
         <div class="row report-actions">
           <router-link class="report-link" to="/prescription">查看训练计划</router-link>
@@ -130,8 +139,8 @@
         <p class="muted">其中可能包含演示或备用内容，评估分数和次数以上方标注的结果为准。</p>
         <p class="muted">训练编号：#{{ data.session.id }}</p>
         <p class="muted">视频引用：{{ data.session.video_path || "未保存视频引用" }}</p>
-        <h4 v-if="hasModelScore && modelSteps.length">模型返回的分析说明</h4>
-        <ol v-if="hasModelScore && modelSteps.length">
+        <h4 v-if="modelSteps.length">模型返回的分析说明</h4>
+        <ol v-if="modelSteps.length">
           <li v-for="(step, index) in modelSteps" :key="index">{{ step }}</li>
         </ol>
         <pre>{{ rawResults }}</pre>
@@ -177,10 +186,15 @@ const motion = computed(() => pose.value.motion_analysis || {});
 const hasModelScore = computed(() => analysis.value.status === "model"
   && typeof analysis.value.score === "number" && Number.isFinite(analysis.value.score)
   && analysis.value.score >= 0 && analysis.value.score <= 100);
-const assessmentLabel = computed(() => hasModelScore.value ? "有效模型评估"
+const insufficientEvidence = computed(() => cot.value.mode === "model" && cot.value.status === "insufficient_evidence");
+const assessmentLabel = computed(() => insufficientEvidence.value ? "视频证据不足"
+  : hasModelScore.value ? (cot.value.score_kind === "experimental_uncalibrated" ? "试用模型评估" : "有效模型评估")
   : analysis.value.status === "demo" ? "演示 / 备用结果" : "暂无有效评估");
 const assessmentMessage = computed(() => {
-  if (hasModelScore.value) return "本次分数由模型服务返回，请结合下方问题与建议查看。";
+  if (insufficientEvidence.value) return "模型已完成视频观察，但现有画面不足以可靠评分。本次不计分，请查看观察局限和补拍建议。";
+  if (hasModelScore.value) return cot.value.score_kind === "experimental_uncalibrated"
+    ? "本次为模型试用评分，尚未经过专家校准，请结合视频观察与局限查看，不能作为医学评价。"
+    : "本次分数由模型服务返回，请结合下方问题与建议查看。";
   if (analysis.value.status === "demo") {
     return analysis.value.mode === "local_fallback"
       ? "评估服务未提供有效模型结果，本次使用备用结果；不计分、不参与成绩比较。"
@@ -193,8 +207,8 @@ function textItems(value) {
   return Array.isArray(value) ? value.filter((item) => typeof item === "string" && item.trim()) : [];
 }
 const modelErrors = computed(() => hasModelScore.value ? textItems(cot.value.errors) : []);
-const modelAdvice = computed(() => hasModelScore.value && typeof cot.value.advice === "string" ? cot.value.advice.trim() : "");
-const modelSteps = computed(() => hasModelScore.value ? textItems(cot.value.steps) : []);
+const modelAdvice = computed(() => (hasModelScore.value || insufficientEvidence.value) && typeof cot.value.advice === "string" ? cot.value.advice.trim() : "");
+const modelSteps = computed(() => hasModelScore.value || insufficientEvidence.value ? textItems(cot.value.steps) : []);
 const repCount = computed(() => motion.value.status === "ok"
   && Number.isSafeInteger(motion.value.rep_count) && motion.value.rep_count >= 0 ? motion.value.rep_count : null);
 const countMessage = computed(() => {

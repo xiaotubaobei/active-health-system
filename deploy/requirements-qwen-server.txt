@@ -1,0 +1,5 @@
+fastapi==0.115.6
+uvicorn==0.34.0
+opencv-python-headless==4.11.0.86
+# CUDA torch and Transformers are inherited from the existing server environment.
+# Verified: torch 2.10.0+cu128, transformers 5.19.0, Python 3.11.

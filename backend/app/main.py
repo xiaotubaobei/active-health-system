@@ -22,7 +22,7 @@ app = FastAPI(title="Active Health Intelligent Service", version=VERSION, lifesp
 
 @app.exception_handler(RequestValidationError)
 async def validation_errors(request: Request, exc: RequestValidationError):
-    if request.url.path.startswith("/auth/"):
+    if request.url.path.removeprefix(request.scope.get("root_path", "")).startswith("/auth/"):
         # Pydantic normally echoes rejected input, which can include passwords.
         return JSONResponse(status_code=422, content={"detail": [
             {"type": e["type"], "loc": e["loc"], "msg": e["msg"]} for e in exc.errors()

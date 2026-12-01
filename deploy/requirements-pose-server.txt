@@ -1,0 +1,8 @@
+fastapi==0.115.6
+uvicorn==0.34.0
+opencv-python-headless==4.11.0.86
+onnxruntime-gpu==1.21.1
+numpy>=1.26,<3
+tqdm>=4.66,<5
+# Install rtmlib==0.0.15 separately with --no-deps (see SERVER23.md).
+# Its default dependency pulls CPU onnxruntime and multiple OpenCV wheels.

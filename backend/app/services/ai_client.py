@@ -2,7 +2,7 @@ import httpx
 from ..config import AI_ENDPOINTS
 
 
-async def _post(service: str, path: str, payload: dict, fallback: dict) -> dict:
+async def _post(service: str, path: str, payload: dict, fallback: dict, *, timeout: float = 5.0) -> dict:
     base = AI_ENDPOINTS.get(service)
     if not base:
         return {**fallback, "mode": "local_fallback"}
@@ -11,7 +11,7 @@ async def _post(service: str, path: str, payload: dict, fallback: dict) -> dict:
         # AI services run on the local service network. System proxy settings
         # must not intercept loopback traffic (otherwise localhost can return
         # a proxy-generated 502 instead of reaching the service).
-        async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
             r = await client.post(url, json=payload)
             r.raise_for_status()
             data = r.json()
@@ -86,16 +86,15 @@ async def behavior_all(payload: dict) -> dict:
 
 
 async def video_cot_evaluate(payload: dict) -> dict:
-    name = payload.get("exercise_name") or "动作"
     return await _post(
         "video_cot",
         "/evaluate",
         payload,
         {
-            "steps": [f"mock step for {name}"],
-            "score": 75.0,
+            "steps": [],
+            "score": None,
             "errors": [],
-            "advice": "offline mock advice",
-            "raw_cot": "offline",
+            "advice": "评估服务暂时不可用，未生成评分或动作建议",
         },
+        timeout=240.0,
     )

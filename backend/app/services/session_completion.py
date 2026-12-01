@@ -48,6 +48,8 @@ async def complete_session(db: Session, session_id: int, body: SessionFinishIn, 
     if demo:
         tasks = {**tasks, "mode": "mock"}
         cot = {**cot, "mode": "mock"}
+    elif cot.get("error"):
+        raise HTTPException(503, "动作评估暂时失败，训练已保留，请稍后重试结束训练")
 
     try:
         claimed = db.execute(
