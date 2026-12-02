@@ -145,6 +145,7 @@ def process_video(path: Path, sample_hz: float = 6.0) -> dict:
     interval = max(1.0 / sample_hz, 0.05)
     t = 0.0
     coco_frames: list[dict] = []
+    quality_frames: list[dict] = []
     frame_index = 0
 
     while t <= duration + 0.001:
@@ -156,6 +157,7 @@ def process_video(path: Path, sample_hz: float = 6.0) -> dict:
 
         fh, fw = frame.shape[:2]
         keypoints, scores = body(frame)
+        quality_frames.append({"t_ms": int(round(t * 1000)), "person_count": 0 if keypoints is None else len(keypoints)})
         if keypoints is None or len(keypoints) == 0:
             t += interval
             continue
@@ -169,6 +171,8 @@ def process_video(path: Path, sample_hz: float = 6.0) -> dict:
                 "t_ms": int(round(t * 1000)),
                 "frame_index": frame_index,
                 "keypoints": flat,
+                "confidence": [float(v) for v in sc[:17]] if scores is not None else [],
+                "person_count": len(keypoints),
                 "num_keypoints": num,
             }
         )
@@ -198,5 +202,6 @@ def process_video(path: Path, sample_hz: float = 6.0) -> dict:
             "source_file": path.name,
         },
         "sample_hz": sample_hz,
+        "quality_frames": quality_frames,
         "coco17_frames": coco_frames,
     }

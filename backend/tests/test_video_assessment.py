@@ -90,3 +90,76 @@ def test_failed_real_assessment_keeps_training_open(client, onboard, monkeypatch
     assert row["status"] == "running"
     with store[1]() as db:
         assert db.query(BehaviorReport).count() == 0
+
+
+def test_server_measurements_reach_model_and_survive_unscored_result(monkeypatch):
+    import io
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from ai_services.video_cot import assessment
+    from test_squat_measurements import sequence, cycle
+    received = {}
+    trusted = sequence(cycle()*2)
+    def open_pose(request, timeout):
+        received['request'] = json.loads(request.data)
+        return io.BytesIO(json.dumps(trusted).encode())
+    monkeypatch.setattr('urllib.request.urlopen', open_pose)
+    monkeypatch.setattr(assessment, 'resolve_video', lambda _: Path('trusted-owned-video.mp4'))
+    def frames(path, **kwargs):
+        received['events'] = kwargs['key_times']
+        return [(0, 'image'), (1.5, 'image')], 6.6
+    monkeypatch.setattr(assessment, 'sample_video', frames)
+    class Inputs(dict):
+        def to(self, device): return self
+    class Processor:
+        def apply_chat_template(self, messages, **kwargs):
+            received['evidence'] = json.loads(messages[1]['content'][0]['text'])
+            return Inputs(input_ids=SimpleNamespace(shape=[1, 10]))
+        def batch_decode(self, *args, **kwargs):
+            return [answer(sufficient_evidence=False, score=None,
+                           observations=[{'frame_index': 0, 'observation': '全身可见'}])]
+    class Output:
+        def __getitem__(self, _): return self
+    model = SimpleNamespace(device='cuda:0', generate=lambda **_: Output())
+    monkeypatch.setattr(assessment, 'load_model', lambda: (Processor(), model))
+    monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(inference_mode=nullcontext))
+    result = assessment.evaluate(assessment.AssessmentInput(video_path='owned.mp4', exercise_name='深蹲',
+        pose_summary={'motion_analysis': {'rep_count': 999}}))
+    assert received['request']['sample_hz'] == 10
+    assert received['evidence']['measurements']['rep_count'] == 2
+    assert len(received['events']) == 6
+    assert 'curve' not in received['evidence']['measurements']
+    assert result['status'] == 'observation_only' and result['score'] is None
+    assert result['motion_analysis']['rep_count'] == 2
+    assert len(result['motion_analysis']['curve']) == len(trusted['coco17_frames'])
+
+
+def test_measurements_do_not_become_uncalibrated_scores_or_risk_claims():
+    from ai_services.video_cot.assessment import ground_measurement_report
+    data = json.loads(answer(summary='重心控制良好，动作标准', advice='注意核心收紧',
+                            observations=[{'time_sec': 1.5, 'observation': '未见膝盖内扣'},
+                                          {'time_sec': 2, 'observation': '双手位于胸前'}]))
+    result = ground_measurement_report(data, {'version': 'squat2d-v1'})
+    assert result['score'] is None
+    assert result['summary'] == '' and result['advice'] == ''
+    assert len(result['observations']) == 1
+    assert result['observations'][0]['observation'] == '双手位于胸前'
+    from app.services.analysis import analysis_summary
+    assert analysis_summary({'mode': 'model', 'status': 'observation_only', 'score': 90})['score'] is None
+
+
+def test_archiving_prefers_server_measurement_over_client_count(client, onboard, monkeypatch):
+    from app.services import ai_client
+    result, _ = onboard()
+    sid = client.post('/sessions/start', json={'user_id': result['user']['id'],
+        'exercise_id': 'squat', 'exercise_name': '深蹲'}).json()['session']['id']
+    measured = {'version': 'squat2d-v1', 'source': 'server_pose_sequence', 'status': 'ok', 'rep_count': 2}
+    async def assessment(_):
+        return {'mode': 'model', 'status': 'observation_only', 'score': None, 'motion_analysis': measured}
+    monkeypatch.setattr(ai_client, 'video_cot_evaluate', assessment)
+    response = client.post(f'/sessions/{sid}/finish', json={'pose_summary': {'motion_analysis': {'rep_count': 999}}})
+    assert response.status_code == 200
+    data = client.get(f'/reports/{sid}').json()
+    assert data['session']['pose_summary']['motion_analysis'] == measured
+    assert data['report']['cot']['motion_analysis'] == measured
+    assert data['analysis']['score'] is None

@@ -33,8 +33,10 @@ def infer(body: PoseInferIn):
 def infer_video(body: VideoPoseIn):
     if __package__:
         from .rtmpose_runner import process_video
+        from .squat_analysis import analyze_squat
     else:
         from rtmpose_runner import process_video
+        from squat_analysis import analyze_squat
 
     p = Path(body.video_path)
     if not p.is_file():
@@ -43,6 +45,7 @@ def infer_video(body: VideoPoseIn):
         data = process_video(p, sample_hz=body.sample_hz)
     except RuntimeError as e:
         raise HTTPException(422, str(e)) from e
+    data["motion_analysis"] = analyze_squat(data, body.exercise_id or "")
     data["exercise_id"] = body.exercise_id
     return data
 

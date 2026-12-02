@@ -101,6 +101,30 @@
         <p class="muted">{{ poseMessage }}</p>
       </section>
 
+      <section v-if="motion.version && motion.status !== 'unsupported'" class="report-section">
+        <h3>连续动作测量（试用）</h3>
+        <p>已检查 {{ motion.total_frames }} 帧，腿部关键点有效 {{ motion.valid_frames }} 帧，有效覆盖 {{ Math.round((motion.valid_ratio || 0) * 100) }}%。</p>
+        <p>{{ motion.reason }}</p>
+        <p class="muted">服务端重新测量视频；可能与上方保存的姿态帧数不同。周期起止由位移阈值确定，耗时为该区间的估计值。</p>
+        <p v-if="motion.incomplete_candidates">另有 {{ motion.incomplete_candidates }} 段候选未满足完整周期条件，未计入次数。</p>
+        <p v-if="motion.status === 'partial'">可信片段中识别到 {{ motion.detected_complete_cycles }} 个完整周期；不能作为整段总次数。</p>
+        <div style="overflow-x:auto" v-if="motion.rep_intervals?.length">
+          <table>
+            <thead><tr><th>周期</th><th>开始 / 最低点 / 结束（秒）</th><th>下蹲 / 起身（秒）</th><th>左 / 右膝二维角度范围</th></tr></thead>
+            <tbody><tr v-for="(rep, i) in motion.rep_intervals" :key="i">
+              <td>{{ i + 1 }}</td>
+              <td>{{ rep.start_sec.toFixed(2) }} / {{ rep.bottom_sec.toFixed(2) }} / {{ rep.end_sec.toFixed(2) }}</td>
+              <td>{{ rep.descent_sec.toFixed(2) }} / {{ rep.ascent_sec.toFixed(2) }}</td>
+              <td>{{ angleRange(rep.left_knee_deg) }} / {{ angleRange(rep.right_knee_deg) }}</td>
+            </tr></tbody>
+          </table>
+        </div>
+        <details v-if="motion.curve?.length"><summary>查看逐帧测量数据（时间、膝角、躯干投影倾角、髋部相对位移）</summary>
+          <div style="max-height:260px;overflow:auto"><pre>{{ JSON.stringify(motion.curve, null, 2) }}</pre></div>
+        </details>
+        <ul class="muted"><li v-for="item in motion.limitations" :key="item">{{ item }}</li></ul>
+      </section>
+
       <section class="report-section" aria-labelledby="advice-heading">
         <h3 id="advice-heading">问题与建议</h3>
         <template v-if="hasModelScore">
@@ -116,6 +140,12 @@
         <template v-else-if="insufficientEvidence">
           <h4>补拍建议</h4>
           <p class="advice-text">{{ modelAdvice || '请确保全身入画，重新拍摄完整动作。' }}</p>
+        </template>
+        <template v-else-if="observationOnly">
+          <h4>视频观察</h4>
+          <ul v-if="modelSteps.length"><li v-for="(step, index) in modelSteps" :key="index">{{ step }}</li></ul>
+          <p v-else class="muted">本次未保留可核查的文字观察，请查看上方数值测量。</p>
+          <p v-if="modelAdvice" class="advice-text">{{ modelAdvice }}</p>
         </template>
         <p v-else class="muted">本次没有有效模型评估，暂不提供个性化动作问题或建议。可以查看训练计划，再从训练历史回看记录。</p>
         <div class="row report-actions">
@@ -182,15 +212,17 @@ let listRequestId = 0;
 const cot = computed(() => data.value?.report?.cot || {});
 const analysis = computed(() => data.value?.analysis || {});
 const pose = computed(() => data.value?.session?.pose_summary || {});
-const motion = computed(() => pose.value.motion_analysis || {});
+const motion = computed(() => cot.value.motion_analysis || pose.value.motion_analysis || {});
 const hasModelScore = computed(() => analysis.value.status === "model"
   && typeof analysis.value.score === "number" && Number.isFinite(analysis.value.score)
   && analysis.value.score >= 0 && analysis.value.score <= 100);
 const insufficientEvidence = computed(() => cot.value.mode === "model" && cot.value.status === "insufficient_evidence");
-const assessmentLabel = computed(() => insufficientEvidence.value ? "视频证据不足"
+const observationOnly = computed(() => cot.value.mode === "model" && cot.value.status === "observation_only");
+const assessmentLabel = computed(() => observationOnly.value ? "已完成测量，暂不评分" : insufficientEvidence.value ? "视频证据不足"
   : hasModelScore.value ? (cot.value.score_kind === "experimental_uncalibrated" ? "试用模型评估" : "有效模型评估")
   : analysis.value.status === "demo" ? "演示 / 备用结果" : "暂无有效评估");
 const assessmentMessage = computed(() => {
+  if (observationOnly.value) return "已完成连续姿态测量和视频观察，具体数值见下方。当前还没有经过专家校准的评分规则，因此本次不给质量分数。";
   if (insufficientEvidence.value) return "模型已完成视频观察，但现有画面不足以可靠评分。本次不计分，请查看观察局限和补拍建议。";
   if (hasModelScore.value) return cot.value.score_kind === "experimental_uncalibrated"
     ? "本次为模型试用评分，尚未经过专家校准，请结合视频观察与局限查看，不能作为医学评价。"
@@ -203,15 +235,18 @@ const assessmentMessage = computed(() => {
   return "本次评估结果不完整或来源未确认，暂无有效评分。";
 });
 
+function angleRange(value) { return value ? `${value.min}–${value.max}°` : "未测得"; }
+
 function textItems(value) {
   return Array.isArray(value) ? value.filter((item) => typeof item === "string" && item.trim()) : [];
 }
 const modelErrors = computed(() => hasModelScore.value ? textItems(cot.value.errors) : []);
-const modelAdvice = computed(() => (hasModelScore.value || insufficientEvidence.value) && typeof cot.value.advice === "string" ? cot.value.advice.trim() : "");
-const modelSteps = computed(() => hasModelScore.value || insufficientEvidence.value ? textItems(cot.value.steps) : []);
+const modelAdvice = computed(() => (hasModelScore.value || insufficientEvidence.value || observationOnly.value) && typeof cot.value.advice === "string" ? cot.value.advice.trim() : "");
+const modelSteps = computed(() => hasModelScore.value || insufficientEvidence.value || observationOnly.value ? textItems(cot.value.steps) : []);
 const repCount = computed(() => motion.value.status === "ok"
   && Number.isSafeInteger(motion.value.rep_count) && motion.value.rep_count >= 0 ? motion.value.rep_count : null);
 const countMessage = computed(() => {
+  if (motion.value.reason) return motion.value.reason;
   if (motion.value.status === "failed") return "本次动作计数失败，未获取次数。";
   if (motion.value.status === "ok") return "计数结果缺少有效的非负整数次数，暂不展示。";
   return "本次报告未获取动作计数结果。";
