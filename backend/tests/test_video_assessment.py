@@ -172,6 +172,8 @@ def test_measurement_conclusions_ignore_model_fabricated_numbers_and_advice():
         report = ground_measurement_report(data, evidence)
         assert report['summary'] and report['advice'] and report['score'] is None
         assert '2 个完整动作周期' not in report['summary']
+        if evidence.get('status') == 'partial':
+            assert '2 个完整周期' in report['summary'] and '不是整段总次数' in report['summary']
     from app.services.analysis import analysis_summary
     assert analysis_summary({'mode': 'model', 'status': 'observation_only', 'score': 90})['score'] is None
 

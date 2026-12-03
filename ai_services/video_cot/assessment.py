@@ -245,7 +245,8 @@ def ground_measurement_report(data: dict, motion: dict) -> dict:
         if down and up:
             data["summary"] += f"下蹲与起身耗时的中位数分别为 {down['median']:.2f} 秒和 {up['median']:.2f} 秒，起止由位移阈值确定。"
     elif motion.get("status") == "partial":
-        data["summary"] = "已完成可信片段的数值测量，但有效覆盖或连续性不足，不给出整段动作次数。"
+        detected = motion.get("detected_complete_cycles")
+        data["summary"] = (f"可信片段中检测到 {detected} 个完整周期；" if type(detected) is int and detected >= 0 else "已完成可信片段的数值测量；") + "有效覆盖或连续性不足，这不是整段总次数。"
     elif motion.get("version"):
         data["summary"] = "本次连续姿态证据不足，无法给出可靠的整段动作次数；请查看采集问题。"
     else:
