@@ -730,13 +730,15 @@ async function initialize() {
     demoVideos.value = data.videos || [];
 
     if (demoVideos.value.length) {
-      const base = `离线演示已就绪：${demoVideos.value.length} 个样本（RepCount + InfiniteRep）`;
+      const base = `可选择 ${demoVideos.value.length} 个演示样本；也可以上传自己的训练视频`;
       hint.value = isOfflineRtmpose()
-        ? `${base}；解析走本地 RTMPose（需 AI 服务 8101）`
+        ? `${base}。视频将由服务端分析。`
         : `${base}；解析走浏览器 MediaPipe`;
     } else {
 
-      hint.value = "演示清单为空，请在项目根运行: python scripts/setup_offline_demo.py";
+      hint.value = data.excluded_unverified_count
+        ? "部分演示样本的动作标签尚未核实，已暂时隐藏。请上传自己的训练视频。"
+        : "暂时没有演示样本，请上传自己的训练视频。";
 
     }
 

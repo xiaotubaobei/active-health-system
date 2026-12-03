@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import shutil
 from pathlib import Path
 
@@ -16,11 +17,6 @@ FOLDER_EXERCISE = {
     "squat": "squat",
     "jump_jack": "jumping_jack",
     "push_up": "pushup",
-    "pull_up": "pushup",
-    "situp": "squat",
-    "arm_raise": "squat",
-    "leg_raise": "squat",
-    "overhead_press": "squat",
 }
 
 MAX_PER_SOURCE = 4
@@ -45,7 +41,7 @@ def _copy_pair(src: Path, dest_dir: Path, prefix: str) -> Path | None:
         return None
     dest_dir.mkdir(parents=True, exist_ok=True)
     dst = dest_dir / f"{prefix}{src.name}"
-    if not dst.exists() or dst.stat().st_size != src.stat().st_size:
+    if not dst.exists() or hashlib.sha256(dst.read_bytes()).digest() != hashlib.sha256(src.read_bytes()).digest():
         shutil.copy2(src, dst)
     return dst
 
@@ -53,6 +49,9 @@ def _copy_pair(src: Path, dest_dir: Path, prefix: str) -> Path | None:
 def sync() -> dict:
     DEMO.mkdir(parents=True, exist_ok=True)
     entries: list[dict] = []
+    source_manifest = REP / "manifest.json"
+    source_rows = json.loads(source_manifest.read_text(encoding="utf-8")).get("videos", []) if source_manifest.is_file() else []
+    aligned = {r["path"]: r for r in source_rows if r.get("media_alignment") == "original_dataset_position_v2" and r.get("sha256")}
 
     for folder, exercise_id in FOLDER_EXERCISE.items():
         dest_dir = DEMO / folder
@@ -62,9 +61,14 @@ def sync() -> dict:
         rep_dir = REP / folder
         if rep_dir.is_dir():
             for f in sorted(rep_dir.glob("*.mp4"))[:MAX_PER_SOURCE]:
+                relative = str(f.relative_to(ROOT)).replace("\\", "/")
+                review = aligned.get(relative)
+                if not review or hashlib.sha256(f.read_bytes()).hexdigest() != review["sha256"]:
+                    continue  # Old extraction could pair a filename with another action's bytes.
                 dst = _copy_pair(f, dest_dir, "repcount_")
                 if dst:
-                    entries.append(_entry(folder, exercise_id, dst, "RepCount-A"))
+                    entries.append({**_entry(folder, exercise_id, dst, "RepCount-A"),
+                                    "media_alignment": review["media_alignment"], "sha256": review["sha256"]})
 
         inf_dir = INF / folder
         if inf_dir.is_dir():

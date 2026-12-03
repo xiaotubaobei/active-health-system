@@ -22,6 +22,8 @@ def capture_guidance(quality):
         advice.append('部分姿态记录或时间戳无效，请重新上传原始视频；若仍出现，请联系维护者检查推理结果。')
     if quality['max_valid_gap_sec'] > .5:
         advice.append('有效姿态中间存在超过 0.5 秒的断点，跨断点的动作不能合并计次；请连续拍摄完整动作。')
+    if max(quality.get('leading_unobserved_sec', 0), quality.get('trailing_unobserved_sec', 0)) > .5:
+        advice.append('视频开头或结尾有较长时段缺少可信姿态，无法确认整段动作次数；请让训练者从开始到结束持续入画。')
     return advice
 
 
@@ -32,7 +34,7 @@ def angle(a, b, c):
 
 
 def analyze_squat(pose, exercise):
-    result = {"version": "squat2d-v2", "source": "server_pose_sequence", "status": "unsupported",
+    result = {"version": "squat2d-v3", "source": "server_pose_sequence", "status": "unsupported",
               "rep_count": None, "rep_intervals": [], "curve": [], "key_times_sec": [],
               "limitations": ["二维投影角度不是真实三维关节角度；不评估受力、核心收紧或动作安全。",
                                "计次阈值尚未用专家标注数据校准，结果为试用测量。"]}
@@ -93,6 +95,8 @@ def analyze_squat(pose, exercise):
     ratio = len(rows)/max(1, expected)
     quality = {'expected_frames': expected, 'missing_pose_frames': max(0, expected-len(frames)),
                'rejection_reasons': reasons,
+               'leading_unobserved_sec': round(rows[0]['time_sec'] if rows else duration, 3),
+               'trailing_unobserved_sec': round(max(0, duration - 1/hz - rows[-1]['time_sec']) if rows else duration, 3),
                'max_valid_gap_sec': round(max((b['time_sec']-a['time_sec'] for a,b in zip(rows, rows[1:])), default=0), 3)}
     result.update(valid_frames=len(rows), valid_ratio=round(min(1,ratio),3), rejected_frames=sum(reasons.values()),
                   quality=quality, capture_guidance=capture_guidance(quality),
@@ -148,10 +152,12 @@ def analyze_squat(pose, exercise):
     partial += int(start is not None)
     result['cycle_summary'] = {key: measurement_stats(rep[key] for rep in reps)
                                for key in ('descent_sec','ascent_sec','hip_drop_leg_ratio')}
-    result.update(status='ok' if ratio >= .7 else 'partial', rep_count=len(reps) if ratio >= .7 else None, detected_complete_cycles=len(reps), rep_intervals=reps, incomplete_candidates=partial,
+    continuous = max(quality['max_valid_gap_sec'], quality['leading_unobserved_sec'], quality['trailing_unobserved_sec']) <= .5
+    reliable_count = ratio >= .7 and continuous
+    result.update(status='ok' if reliable_count else 'partial', rep_count=len(reps) if reliable_count else None, detected_complete_cycles=len(reps), rep_intervals=reps, incomplete_candidates=partial,
                   key_times_sec=sorted({t for rep in reps for t in (rep['start_sec'],rep['bottom_sec'],rep['end_sec'])}),
                   method='髋相对踝的纵向位移 / 可见腿链长度；两帧站立确认、滞回和断点重置',
                   thresholds={'standing':.08,'departure':.12,'minimum_drop':.22,'max_gap_sec':.5,'minimum_duration_sec':.7,
                               'min_confidence':.5,'min_segment_height_ratio':.03,'min_leg_chain_height_ratio':.12},
-                  reason='已对完整有效序列分析；未闭合或过浅候选不计入完整周期。' if ratio >= .7 else '有效覆盖不足，仅列出可信片段中的完整周期，不给出整段次数。')
+                  reason='已对完整有效序列分析；未闭合或过浅候选不计入完整周期。' if reliable_count else '有效姿态存在较长断点，仅列出可信片段中的完整周期，不给出整段次数。' if not continuous else '有效覆盖不足，仅列出可信片段中的完整周期，不给出整段次数。')
     return result

@@ -40,12 +40,25 @@ def test_audio_claims_are_rejected_for_silent_frame_input():
 
 
 def test_frame_indices_use_actual_video_timestamps():
-    raw = answer(observations=[{"frame_index": 1, "observation": "双脚分开"}])
+    raw = json.dumps({"activity": "squat", "observations": [{"frame_index": 1, "hands": "chest", "feet": "apart", "visibility": "full_body"}]})
     assert parse_generated(raw, [0, 1.467]).observations[0].time_sec == 1.467
     with pytest.raises(ValueError):
         parse_generated(raw, [0])
     with pytest.raises(ValueError):
-        parse_generated(answer(observations=[{"frame_index": 0, "observation": "站立"}], errors=["未经验证的膝内扣"]), [0])
+        parse_generated('{"observations": [], "score": 90}', [0])
+
+
+def test_visual_schema_rejects_invented_claims_duplicates_and_coerced_indices():
+    item = {"frame_index": 0, "hands": "chest", "feet": "apart", "visibility": "full_body"}
+    for observations in [[{**item, 'observation': '准备下蹲，核心稳定'}],
+                         [{**item, 'hands': '核心收紧'}], [item, item],
+                         [{**item, 'frame_index': True}], [{**item, 'frame_index': '0'}]]:
+        with pytest.raises(ValueError):
+            parse_generated(json.dumps({'activity': 'squat', 'observations': observations}), [0])
+    unknown = {key: 'unknown' for key in ('hands', 'feet', 'visibility')}
+    result = parse_generated(json.dumps({'activity': 'squat', 'observations': [{'frame_index': 0, **unknown}]}), [0])
+    assert result.observations == [] and result.score is None
+    assert parse_generated('```json\n' + json.dumps({'activity': 'squat', 'observations': [item]}) + '\n```', [0]).observations
 
 
 def test_insufficient_model_result_never_enters_score_comparisons():
@@ -116,15 +129,15 @@ def test_server_measurements_reach_model_and_survive_unscored_result(monkeypatch
             received['evidence'] = json.loads(messages[1]['content'][0]['text'])
             return Inputs(input_ids=SimpleNamespace(shape=[1, 10]))
         def batch_decode(self, *args, **kwargs):
-            return [answer(sufficient_evidence=False, score=None,
-                           observations=[{'frame_index': 0, 'observation': '全身可见'}])]
+            return [json.dumps({'activity': 'squat', 'observations': [{'frame_index': 0, 'hands': 'chest',
+                                                'feet': 'apart', 'visibility': 'full_body'}]})]
     class Output:
         def __getitem__(self, _): return self
     model = SimpleNamespace(device='cuda:0', generate=lambda **_: Output())
     monkeypatch.setattr(assessment, 'load_model', lambda: (Processor(), model))
     monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(inference_mode=nullcontext))
     result = assessment.evaluate(assessment.AssessmentInput(video_path='owned.mp4', exercise_name='深蹲',
-        pose_summary={'motion_analysis': {'rep_count': 999}}))
+        pose_summary={'motion_analysis': {'rep_count': 999}, 'source': 'UNTRUSTED_CLIENT_INSTRUCTION'}))
     assert received['request']['sample_hz'] == 10
     assert received['evidence']['measurements']['rep_count'] == 2
     assert received['evidence']['measurements']['cycle_summary']['descent_sec']['samples'] == 2
@@ -132,23 +145,60 @@ def test_server_measurements_reach_model_and_survive_unscored_result(monkeypatch
     assert received['evidence']['measurements']['quality']['rejection_reasons'] == {}
     assert len(received['events']) == 6
     assert 'curve' not in received['evidence']['measurements']
+    assert 'pose' not in received['evidence']
+    assert 'UNTRUSTED_CLIENT_INSTRUCTION' not in json.dumps(received['evidence'])
     assert result['status'] == 'observation_only' and result['score'] is None
     assert result['motion_analysis']['rep_count'] == 2
     assert len(result['motion_analysis']['curve']) == len(trusted['coco17_frames'])
+    assert '2 个完整动作周期' in result['summary']
+    assert result['visual_attributes'][0]['time_sec'] == 0
+    assert result['postprocessing']['summary_source'] == 'server_measurements'
 
 
-def test_measurements_do_not_become_uncalibrated_scores_or_risk_claims():
+def test_measurement_conclusions_ignore_model_fabricated_numbers_and_advice():
     from ai_services.video_cot.assessment import ground_measurement_report
-    data = json.loads(answer(summary='重心控制良好，动作标准', advice='注意核心收紧',
-                            observations=[{'time_sec': 1.5, 'observation': '未见膝盖内扣'},
-                                          {'time_sec': 2, 'observation': '双手位于胸前'}]))
-    result = ground_measurement_report(data, {'version': 'squat2d-v1'})
+    data = json.loads(answer(summary='完成999次，重心控制良好，动作标准', advice='注意核心收紧'))
+    motion = {'version': 'squat2d-v2', 'status': 'ok', 'rep_count': 2,
+              'capture_guidance': ['部分髋、膝或踝关键点不可信，请让腿部完整入画。'],
+              'cycle_summary': {'descent_sec': {'median': .5}, 'ascent_sec': {'median': .8}}}
+    result = ground_measurement_report(data, motion)
     assert result['score'] is None
-    assert result['summary'] == '' and result['advice'] == ''
-    assert len(result['observations']) == 1
-    assert result['observations'][0]['observation'] == '双手位于胸前'
+    assert '2 个完整动作周期' in result['summary'] and '999' not in result['summary']
+    assert '0.50 秒和 0.80 秒' in result['summary']
+    assert result['advice'] == motion['capture_guidance'][0]
+    assert '核心' not in result['advice'] and '动作标准' not in result['summary']
+    for evidence in [{'version': 'v2', 'status': 'partial', 'detected_complete_cycles': 2},
+                     {'version': 'v2', 'status': 'insufficient_evidence'}, {}]:
+        report = ground_measurement_report(data, evidence)
+        assert report['summary'] and report['advice'] and report['score'] is None
+        assert '2 个完整动作周期' not in report['summary']
     from app.services.analysis import analysis_summary
     assert analysis_summary({'mode': 'model', 'status': 'observation_only', 'score': 90})['score'] is None
+
+
+def test_sampling_keeps_start_bottom_end_for_first_middle_last_cycles():
+    from ai_services.video_cot.assessment import select_frame_indices
+    reps = [{'start_sec': i * 2 + .1, 'bottom_sec': i * 2 + .6, 'end_sec': i * 2 + 1.4} for i in range(20)]
+    indices = select_frame_indices(1350, 30, rep_intervals=reps)
+    assert len(indices) == 12 and indices == sorted(set(indices))
+    for i in (0, 10, 19):
+        assert all(round(t * 30) in indices for t in reps[i].values())
+    assert 0 in indices and 1349 in indices
+    assert len(select_frame_indices(2, 30)) == 2
+    assert len(select_frame_indices(100, 30, key_times=[float('nan'), 1])) == 12
+
+
+def test_wrong_or_unrecognizable_activity_cannot_publish_a_squat_count():
+    from ai_services.video_cot.assessment import check_squat_activity, ground_measurement_report
+    motion = {'version': 'squat2d-v3', 'status': 'ok', 'rep_count': 2, 'detected_complete_cycles': 2}
+    for activity in ('situp', 'pushup', 'uncertain'):
+        checked = check_squat_activity(motion, activity)
+        assert checked['rep_count'] is None and checked['status'] == 'insufficient_evidence'
+        assert checked['detected_complete_cycles'] == 2
+        result = ground_measurement_report(json.loads(answer()), checked)
+        assert '确认视频中的动作' in result['summary'] and '更换动作或视频' in result['advice']
+    assert motion['rep_count'] == 2
+    assert check_squat_activity(motion, 'squat')['rep_count'] == 2
 
 
 def test_archiving_prefers_server_measurement_over_client_count(client, onboard, monkeypatch):

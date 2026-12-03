@@ -16,8 +16,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import lance
-
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "datasets"
 DEMO = ROOT / "data" / "demo_videos"
@@ -65,6 +63,8 @@ def _lance_action_filter() -> str:
 
 
 def extract_repcount_from_lance() -> dict:
+    import hashlib
+    import lance
     counts = {k: 0 for k in WANTED}
     manifest: dict = {
         "source": "lmms-lab-eval/repcounta-lance",
@@ -80,8 +80,9 @@ def extract_repcount_from_lance() -> dict:
         ds = lance.dataset(uri)
         meta = ds.to_table(
             columns=["video_id", "source_name", "action_type", "count", "split"],
-            filter=_lance_action_filter(),
         )
+        # read_blobs(indices=...) takes positions in the ORIGINAL dataset. A
+        # filtered table renumbers rows and silently pairs labels with wrong videos.
         pending_indices: list[int] = []
         pending_rows: list[dict] = []
         for i in range(meta.num_rows):
@@ -116,7 +117,7 @@ def extract_repcount_from_lance() -> dict:
             dest_dir = OUT / "RepCount-A" / row["class"]
             dest_dir.mkdir(parents=True, exist_ok=True)
             dst = dest_dir / fname
-            if not dst.exists() or dst.stat().st_size != len(blob_bytes):
+            if not dst.exists() or hashlib.sha256(dst.read_bytes()).digest() != hashlib.sha256(blob_bytes).digest():
                 dst.write_bytes(blob_bytes)
             entry = {
                 "class": row["class"],
@@ -125,6 +126,8 @@ def extract_repcount_from_lance() -> dict:
                 "action_type": row["action_type"],
                 "count": row["count"],
                 "video_id": row["video_id"],
+                "sha256": hashlib.sha256(blob_bytes).hexdigest(),
+                "media_alignment": "original_dataset_position_v2",
             }
             manifest["classes"][row["class"]].append(entry)
             manifest["videos"].append(entry)

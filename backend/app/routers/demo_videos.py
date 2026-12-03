@@ -37,7 +37,14 @@ def get_manifest():
             503,
             "尚未生成演示清单，请在项目根运行: python scripts/sync_demo_videos.py",
         )
-    return json.loads(path.read_text(encoding="utf-8"))
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    supported = {"squat": "squat", "jump_jack": "jumping_jack", "push_up": "pushup"}
+    videos = manifest.get("videos", [])
+    manifest["videos"] = [v for v in videos if supported.get(v.get("folder")) == v.get("exercise_id")
+                          and (v.get("source") != "RepCount-A" or
+                               (v.get("media_alignment") == "original_dataset_position_v2" and v.get("sha256")))]
+    manifest["excluded_unverified_count"] = len(videos) - len(manifest["videos"])
+    return manifest
 
 
 @router.get("/file")

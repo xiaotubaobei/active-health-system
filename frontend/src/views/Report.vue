@@ -145,8 +145,10 @@
         </template>
         <template v-else-if="observationOnly">
           <h4>视频观察</h4>
+          <p v-if="cot.postprocessing?.version" class="muted">以下是 Qwen 对所列时刻画面的识别，可能看错，请结合视频核对。次数、角度与耗时以上方连续测量为准。</p>
           <ul v-if="modelSteps.length"><li v-for="(step, index) in modelSteps" :key="index">{{ step }}</li></ul>
           <p v-else class="muted">本次未保留可核查的文字观察，请查看上方数值测量。</p>
+          <h4 v-if="modelAdvice && cot.postprocessing?.version">采集与复核建议</h4>
           <p v-if="modelAdvice" class="advice-text">{{ modelAdvice }}</p>
         </template>
         <p v-else class="muted">本次没有有效模型评估，暂不提供个性化动作问题或建议。可以查看训练计划，再从训练历史回看记录。</p>

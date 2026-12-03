@@ -68,6 +68,19 @@ def test_unsupported_exercise_does_not_get_squat_count():
     assert analyze_squat(sequence(cycle()),'开合跳')['status']=='unsupported'
 
 
+def test_high_total_coverage_does_not_hide_a_missing_cycle_or_boundary():
+    for placement in ('middle', 'leading', 'trailing'):
+        pose = sequence(cycle()*5)
+        start = 40 if placement == 'middle' else 0 if placement == 'leading' else len(pose['coco17_frames'])-8
+        for frame in pose['coco17_frames'][start:start+8]:
+            frame['confidence'] = [0]*17
+        result = analyze_squat(pose, 'squat')
+        assert result['valid_ratio'] > .9
+        assert result['rep_count'] is None and result['status'] == 'partial'
+        assert result['detected_complete_cycles'] > 0
+        assert any('断点' in s or '开头或结尾' in s for s in result['capture_guidance'])
+
+
 def test_rejection_reasons_and_missing_pose_are_separate_and_actionable():
     pose = sequence(cycle())
     pose['coco17_frames'][0]['person_count'] = 2
