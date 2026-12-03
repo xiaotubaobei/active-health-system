@@ -9,10 +9,10 @@
         <li v-for="item in rejections" :key="item.key">{{ item.label }}：{{ item.count }} 帧</li>
       </ul>
       <p v-if="motion.quality.max_valid_gap_sec > 0.5">有效测量之间最长中断 {{ motion.quality.max_valid_gap_sec }} 秒，跨断点的动作没有合并计次。</p>
-      <template v-if="motion.capture_guidance?.length">
-        <h4>下次怎么拍</h4>
-        <ul><li v-for="item in motion.capture_guidance" :key="item">{{ item }}</li></ul>
-      </template>
+    </template>
+    <template v-if="motion.capture_guidance?.length">
+      <h4>下次怎么拍</h4>
+      <ul><li v-for="item in motion.capture_guidance" :key="item">{{ item }}</li></ul>
     </template>
     <template v-if="rows.length">
       <h4>本次测量汇总</h4>
