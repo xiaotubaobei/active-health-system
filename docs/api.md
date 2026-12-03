@@ -135,9 +135,18 @@
 
 知识库 `kb_entries` 为全部归档条数；`avg_score_recent` 只统计最近 `limit` 条中的有效模型评估，无有效值返回 `null`，有效条数见 `scored_entries_recent`。历史未标记来源的结果不计入成绩。
 
-深蹲视频已接入 `squat2d-v1` 试用测量。姿态服务保留原始 `confidence`、`person_count` 和逐采样质量记录；计算前检查关键点置信度、坐标、时间连续性与多人情况。使用像素坐标计算左右膝二维角度、躯干投影倾角，并用髋相对踝的位移检测闭合周期。阈值是工程启发式，尚未用专家数据校准，不代表标准动作判定。
+深蹲视频已接入 `squat2d-v2` 试用测量（历史报告可能仍为 v1）。姿态服务保留原始 `confidence`、`person_count` 和逐采样质量记录；计算前检查关键点置信度、坐标、时间连续性与多人情况。使用像素坐标计算左右膝二维角度、躯干投影倾角，并用髋相对踝的位移检测闭合周期。阈值是工程启发式，尚未用专家数据校准，不代表标准动作判定。
 
 Qwen 后处理会从已通过归属检查的视频重新请求 10 Hz GPU 姿态序列，分析完整序列，不采用浏览器提交的次数。`report.cot.motion_analysis` 保存全部逐帧曲线 `curve`、有效覆盖和周期明细 `rep_intervals`（起点、最低点、终点、下蹲/起身耗时、角度范围）。输入 Qwen 的是质量摘要与最多 40 个周期明细，并从周期事件和全片覆盖位置选取最多 12 张图片；完整原始曲线保留供报告核查，不全部塞入语言模型上下文。
+
+v2 增加以下字段，报告、训练姿态摘要和知识库使用同一份服务端测量：
+
+- `duration_sec`：已核对的原视频时长。尺寸、时长、采样频率非正值或非有限值时不提供计数；视频时长之外、重复或倒序的时间戳不用于测量。
+- `quality.expected_frames`：按 `ceil(duration_sec * sample_hz)` 与返回姿态帧数的较大值估计采样总数；`missing_pose_frames` 是预计但未返回的姿态帧数，不直接断言这些时刻一定无人（也可能解码失败）。
+- `quality.rejection_reasons`：对已返回但拒绝的帧按首个失败原因互斥计数，包括 `multiple_people`、`no_person`、`leg_keypoints`、`leg_geometry`、`invalid_timestamp`、`invalid_frame`。总和等于 `rejected_frames`；未返回的姿态帧另行统计。腿链任一段短于画面高度 3% 时不测量该侧，另一侧仍可信则保留；阈值仅用于排除重叠或过短点，不评价动作。
+- `quality.max_valid_gap_sec`：相邻有效姿态的最大时间间隔；`capture_guidance` 根据实际采集问题给出固定提示，独立于模型文字。
+- `measurement_summary`：整段有效姿态的 `left_knee_deg`、`right_knee_deg`、`trunk_tilt_deg` 各自的 `samples/min/median/max`，无有效值为 `null`。不是角度标准或安全区间。
+- `cycle_summary`：全部完整候选周期（包含超过第 40 次的周期）的 `descent_sec`、`ascent_sec`、`hip_drop_leg_ratio` 汇总，结构同上。覆盖不足时这些统计只代表可信片段。以上汇总与质量原因都进入 Qwen 输入，不能将截断后的区间列表长度当成总次数。
 
 - `status=ok` 且 `rep_count` 为非负整数：覆盖至少 70% 的试用计数；不保证识别准确。
 - `status=partial`：仅列可信片段的 `detected_complete_cycles`，`rep_count=null`，不作为整段总次数。

@@ -127,6 +127,9 @@ def test_server_measurements_reach_model_and_survive_unscored_result(monkeypatch
         pose_summary={'motion_analysis': {'rep_count': 999}}))
     assert received['request']['sample_hz'] == 10
     assert received['evidence']['measurements']['rep_count'] == 2
+    assert received['evidence']['measurements']['cycle_summary']['descent_sec']['samples'] == 2
+    assert received['evidence']['measurements']['measurement_summary']['left_knee_deg']['samples'] == len(trusted['coco17_frames'])
+    assert received['evidence']['measurements']['quality']['rejection_reasons'] == {}
     assert len(received['events']) == 6
     assert 'curve' not in received['evidence']['measurements']
     assert result['status'] == 'observation_only' and result['score'] is None
@@ -153,7 +156,10 @@ def test_archiving_prefers_server_measurement_over_client_count(client, onboard,
     result, _ = onboard()
     sid = client.post('/sessions/start', json={'user_id': result['user']['id'],
         'exercise_id': 'squat', 'exercise_name': '深蹲'}).json()['session']['id']
-    measured = {'version': 'squat2d-v1', 'source': 'server_pose_sequence', 'status': 'ok', 'rep_count': 2}
+    measured = {'version': 'squat2d-v2', 'source': 'server_pose_sequence', 'status': 'ok', 'rep_count': 2,
+                'quality': {'rejection_reasons': {'multiple_people': 2}},
+                'measurement_summary': {'left_knee_deg': {'samples': 18, 'min': 85, 'max': 173, 'median': 140}},
+                'capture_guidance': ['只保留一名训练者']}
     async def assessment(_):
         return {'mode': 'model', 'status': 'observation_only', 'score': None, 'motion_analysis': measured}
     monkeypatch.setattr(ai_client, 'video_cot_evaluate', assessment)
@@ -163,3 +169,5 @@ def test_archiving_prefers_server_measurement_over_client_count(client, onboard,
     assert data['session']['pose_summary']['motion_analysis'] == measured
     assert data['report']['cot']['motion_analysis'] == measured
     assert data['analysis']['score'] is None
+    entries = client.get(f"/users/{result['user']['id']}/kb/entries").json()
+    assert entries[0]['pose_digest']['motion_analysis'] == measured

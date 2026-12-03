@@ -125,6 +125,8 @@ def load_model():
 
 
 SYSTEM = """服务端 measurements 包含从完整姿态序列计算的试用二维测量，优先引用它；不得修改次数和耗时，不得说未提供角度数据（若已有角度）。
+measurement_summary 和 cycle_summary 汇总整段有效测量及所有完整周期，rep_intervals 只列出前40个；不要把列出的区间数当成总次数。
+quality 和 capture_guidance 说明实际采集问题；有明确原因时优先据此建议补拍，不要将未校准评分误写成没有测量数据。
 次数和耗时只在结构化测量区展示，文字中不要另编数字。没有评分标准时可不评分，但必须保留已测得的结果。
 measurements 含有 version 时，目前没有专家评分标准，必须 score=null、sufficient_evidence=false；可正常写画面观察，这不代表没有完成测量。
 你是运动视频观察助手。根据按时间排列的真实抽帧观察用户动作，用中文回答。
