@@ -108,6 +108,7 @@
         <p class="muted">服务端重新测量视频；可能与上方保存的姿态帧数不同。周期起止由位移阈值确定，耗时为该区间的估计值。</p>
         <p v-if="motion.incomplete_candidates">另有 {{ motion.incomplete_candidates }} 段候选未满足完整周期条件，未计入次数。</p>
         <p v-if="motion.status === 'partial'">可信片段中识别到 {{ motion.detected_complete_cycles }} 个完整周期；不能作为整段总次数。</p>
+        <MotionReview :key="data.session.id" :motion="motion" :session-id="data.session.id" :has-video="!!data.session.video_path" />
         <div style="overflow-x:auto" v-if="motion.rep_intervals?.length">
           <table>
             <thead><tr><th>周期</th><th>开始 / 最低点 / 结束（秒）</th><th>下蹲 / 起身（秒）</th><th>左 / 右膝二维角度范围</th></tr></thead>
@@ -183,6 +184,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import api, { getUser } from "../api/client";
+import MotionReview from "../components/MotionReview.vue";
 import SessionFeedback from "../components/SessionFeedback.vue";
 
 const route = useRoute();
