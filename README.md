@@ -4,11 +4,11 @@
 
 导师演示说明见 [docs/advisor_v1.md](docs/advisor_v1.md)。
 
-两位实习生分别使用 `a`、`b` 分支，具体任务、文件归属、首周验收与手机端路线见 [docs/intern_tasks_and_mobile_plan.md](docs/intern_tasks_and_mobile_plan.md)。本轮交接统一包含处方人工审核功能。
+当前代码位置、分支更新方法、两位同学之前成果的合入记录和本轮任务，统一看 [当前交接说明](docs/current_handoff.md)。A 使用 `a`，B 使用 `b`，交付 PR 的目标为 `main`；[首周任务](docs/intern_tasks_and_mobile_plan.md)作为历史记录保留。
 
-手机试用的 HTTPS 部署配置、数据保留、备份和验收步骤见 [docs/mobile_deployment.md](docs/mobile_deployment.md)。服务器部署与真机验收尚未完成。
+整套系统已部署到 24 服务器，通过 SSH 映射到本机访问；位置和命令见[当前交接说明](docs/current_handoff.md)。手机试用的 HTTPS 部署配置、数据保留、备份和验收步骤见 [docs/mobile_deployment.md](docs/mobile_deployment.md)。服务器服务可用不代表手机真机验收完成。
 
-两位同学首周成果的核对、A 代码移植、修正与验证记录见 [docs/integration_20261127.md](docs/integration_20261127.md)。B 的汇报与评分调研已检查，目前没有找到可合并的新增源码。
+两位同学首周成果均已整理进入主线：A 的功能按文件移植，B 的 PR #1 采用合并并解决冲突。来源、修正和验证记录见 [docs/integration_20261127.md](docs/integration_20261127.md)；B 的评分调研作为草案保留，不作为已验证的评分标准。
 
 训练结束后可在报告页填写完成情况、费力程度、不适情况与说明，保存后能回看和修改；仅体验样本时单独标记，不补造本人训练结果。当前功能缺口和本轮验收见 [docs/progress_20261125.md](docs/progress_20261125.md)。更新后需重启后端，自动创建反馈表。
 
